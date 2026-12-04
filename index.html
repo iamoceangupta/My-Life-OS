@@ -2554,8 +2554,25 @@ async function drawVault(el) {
   const gate = (icon, title, text, inner) => `<div class="card vault-gate"><div class="badge-ic">${ic(icon)}</div><div><h3 style="font-size:17px;margin-bottom:4px">${title}</h3><p class="muted" style="font-size:13.5px">${text}</p></div>${inner}</div>`;
   if (!Vault.supported()) { el.innerHTML = gate('lock', 'Vault not available here', 'Encryption needs a secure page. Open My Life OS from https (or localhost), not from an insecure address.', ''); return; }
   if (!h) {
-    el.innerHTML = gate('lock', 'Set up your Vault', 'Keep passwords, PINs and private notes here. They are encrypted on this device with a master password that only you know.', `<ul class="vault-pts"><li>Everything is encrypted before it is saved. Even a backup file or the cloud copy is unreadable without your master password.</li><li><b>There is no password reset.</b> If you forget the master password, the vault cannot be opened by anyone, including me.</li></ul><button class="btn primary" data-vsetup>${ic('lock')} Create vault</button>`);
-    el.querySelector('[data-vsetup]').onclick = openVaultSetup; return;
+    el.innerHTML = gate('lock', 'Set up your Vault', 'Keep passwords, PINs and private notes here. They are encrypted on this device with a master password that only you know.', `<ul class="vault-pts"><li>Everything is encrypted before it is saved. Even a backup file or the cloud copy is unreadable without your master password.</li><li><b>There is no password reset.</b> If you forget the master password, the vault cannot be opened by anyone, including me.</li></ul><button class="btn primary" data-vsetup>${ic('lock')} Create vault</button>${Sync.ready() ? `<div class="vault-cloud" hidden><div class="hint" style="margin-bottom:8px">${ic('cloud')} <span data-vc-msg></span></div><button class="btn" data-vcloud>${ic('refresh')} Get my vault from the cloud</button></div>` : ''}`);
+    el.querySelector('[data-vsetup]').onclick = openVaultSetup;
+    const vc = el.querySelector('.vault-cloud');
+    if (vc) {
+      const cb = vc.querySelector('[data-vcloud]');
+      cb.onclick = async () => {
+        cb.disabled = true;
+        try { if (await Sync.setVault(true)) { await Sync.whenIdle(); refresh(); toast(Vault.header() ? 'Vault downloaded. Unlock it with its master password.' : 'No vault found in your cloud account.', Vault.header() ? 'good' : 'info'); } }
+        catch (e) { console.error(e); Sync.setCfg({ vault: false }); toast("Couldn't get the vault: " + Sync.describeError(e), 'bad'); }
+        cb.disabled = false;
+      };
+      Sync.q(Sync.client.from('records').select('id', { count: 'exact', head: true }).eq('user_id', Sync.user.id).eq('store', 'vault').eq('deleted', false)).then(r => {
+        if (tok !== Vault.rtok || !vc.isConnected) return;
+        vc.hidden = false;
+        vc.querySelector('[data-vc-msg]').textContent = r.count > 0 ? 'A vault exists in your cloud account. Create a new one only if you want a separate vault.' : 'No vault found in your cloud account yet. If you made one on another device, turn on its vault sync first (Vault → settings).';
+        if (r.count > 0) { cb.classList.add('primary'); vc.parentElement.querySelector('[data-vsetup]').classList.remove('primary'); }
+      }).catch(() => { });
+    }
+    return;
   }
   if (!Vault.key) {
     el.innerHTML = gate('lock', 'Vault is locked', `${n} saved item${n === 1 ? '' : 's'}. Enter your master password to open it.`, `<form id="vt-unlock" novalidate><div class="field"><label for="vt-pw">Master password</label><input class="input" type="password" id="vt-pw" autocomplete="current-password" autocapitalize="off" spellcheck="false"><div class="errmsg" id="vt-err" hidden></div></div><button class="btn primary" type="submit">${ic('unlock')} Unlock</button></form><button class="btn ghost sm" data-vforgot style="margin:0 auto">Forgot your master password?</button>`);
